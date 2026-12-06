@@ -8,6 +8,8 @@ import { Spinner } from '@material-tailwind/react'
 import { useRouter } from 'next/router'
 import Detail from '../detail/Detail'
 import { FaRotateRight } from 'react-icons/fa6'
+import { useSessions } from '@/provider/sessions'
+import { SessionFrozenError } from '@/utils/session'
 
 const TIMELINE_STATUSES_COUNT = 30
 const TIMELINE_MAX_STATUSES = 2147483647
@@ -29,26 +31,36 @@ export default function DirectMessages(props: Props) {
   const streaming = useRef<WebSocketInterface | null>(null)
   const router = useRouter()
   const { formatMessage } = useIntl()
+  const { isFrozen, sessionState } = useSessions()
+  const frozen = isFrozen(props.account.id)
+  const generation = sessionState(props.account.id).generation
 
   useEffect(() => {
     const f = async () => {
-      const f = await loadFilter(props.client)
-      setFilters(f)
-      const res = await loadDirectMessages(props.client)
-      setDirectMessages(res)
-      streaming.current = await props.client.userStreaming()
-      streaming.current.on('connect', () => {
-        console.log('connected to direct messages')
-      })
-      streaming.current.on('update', (status: Entity.Status) => {
-        if (status.visibility === 'direct') {
-          if (scrollerRef.current && scrollerRef.current.scrollTop > 10) {
-            setUnreadDirectMessages(current => [status, ...current])
-          } else {
-            setDirectMessages(current => [status, ...current])
+      try {
+        const f = await loadFilter(props.client)
+        setFilters(f)
+        const res = await loadDirectMessages(props.client)
+        setDirectMessages(res)
+        if (frozen) return
+        streaming.current = await props.client.userStreaming()
+        streaming.current.on('connect', () => {
+          console.log('connected to direct messages')
+        })
+        streaming.current.on('update', (status: Entity.Status) => {
+          if (status.visibility === 'direct') {
+            if (scrollerRef.current && scrollerRef.current.scrollTop > 10) {
+              setUnreadDirectMessages(current => [status, ...current])
+            } else {
+              setDirectMessages(current => [status, ...current])
+            }
           }
+        })
+      } catch (err) {
+        if (!(err instanceof SessionFrozenError)) {
+          console.error(err)
         }
-      })
+      }
     }
     f()
 
@@ -63,7 +75,7 @@ export default function DirectMessages(props: Props) {
         console.log('closed direct messages')
       }
     }
-  }, [props.client])
+  }, [props.client, frozen, generation])
 
   const loadFilter = async (client: MegalodonInterface): Promise<Array<Entity.Filter>> => {
     const res = await client.getFilters()

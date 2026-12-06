@@ -8,9 +8,12 @@ import Detail from '../detail/Detail'
 import { useRouter } from 'next/router'
 import Compose from '../compose/Compose'
 import { useHotkeys } from 'react-hotkeys-hook'
-import { Input, Spinner, Menu, MenuHandler, MenuList, MenuItem, Switch } from '@material-tailwind/react'
+import { Alert, Button, Input, Spinner, Menu, MenuHandler, MenuList, MenuItem, Switch } from '@material-tailwind/react'
 import parse from 'parse-link-header'
 import { FaRotateRight, FaEllipsisVertical } from 'react-icons/fa6'
+import { useSessions } from '@/provider/sessions'
+import { SessionFrozenError } from '@/utils/session'
+import Reauthorize from '@/components/accounts/Reauthorize'
 
 const TIMELINE_STATUSES_COUNT = 30
 const TIMELINE_MAX_STATUSES = 2147483647
@@ -37,6 +40,10 @@ export default function Timeline(props: Props) {
 
   const router = useRouter()
   const { formatMessage } = useIntl()
+  const { isFrozen, sessionState } = useSessions()
+  const [reauthOpen, setReauthOpen] = useState(false)
+  const frozen = isFrozen(props.account.id)
+  const generation = sessionState(props.account.id).generation
   const scrollerRef = useRef<HTMLElement | null>(null)
   const streaming = useRef<WebSocketInterface | null>(null)
   const composeRef = useRef<HTMLDivElement | null>(null)
@@ -84,53 +91,65 @@ export default function Timeline(props: Props) {
 
   useEffect(() => {
     const f = async () => {
-      const f = await loadFilter(props.timeline, props.client)
-      setFilters(f)
-      const res = await loadTimeline(props.timeline, props.client)
-      setStatuses(res)
-      setList(null)
-      setTag(null)
-      switch (props.timeline) {
-        case 'home': {
-          streaming.current = await props.client.userStreaming()
-          break
+      try {
+        const f = await loadFilter(props.timeline, props.client)
+        setFilters(f)
+        const res = await loadTimeline(props.timeline, props.client)
+        setStatuses(res)
+        setList(null)
+        setTag(null)
+        // A frozen session must not open streaming with the rejected identity.
+        if (isFrozen(props.account.id)) {
+          return
         }
-        case 'local': {
-          streaming.current = await props.client.localStreaming()
-          break
-        }
-        case 'public': {
-          streaming.current = await props.client.publicStreaming()
-          break
-        }
-        default: {
-          const match = props.timeline.match(/list_(\d+)/)
-          if (match && match[1] && typeof match[1] === 'string') {
-            const res = await props.client.getList(match[1])
-            streaming.current = await props.client.listStreaming(match[1])
-            setList(res.data)
-          } else {
-            const tag_match = props.timeline.match(/tag_(\w+)/)
-            if (tag_match && tag_match[1] && typeof tag_match[1] === 'string') {
-              const res = await props.client.getTag(tag_match[1])
-              streaming.current = await props.client.tagStreaming(tag_match[1])
-              setTag(res.data)
+        switch (props.timeline) {
+          case 'home': {
+            streaming.current = await props.client.userStreaming()
+            break
+          }
+          case 'local': {
+            streaming.current = await props.client.localStreaming()
+            break
+          }
+          case 'public': {
+            streaming.current = await props.client.publicStreaming()
+            break
+          }
+          default: {
+            const match = props.timeline.match(/list_(\d+)/)
+            if (match && match[1] && typeof match[1] === 'string') {
+              const res = await props.client.getList(match[1])
+              streaming.current = await props.client.listStreaming(match[1])
+              setList(res.data)
+            } else {
+              const tag_match = props.timeline.match(/tag_(\w+)/)
+              if (tag_match && tag_match[1] && typeof tag_match[1] === 'string') {
+                const res = await props.client.getTag(tag_match[1])
+                streaming.current = await props.client.tagStreaming(tag_match[1])
+                setTag(res.data)
+              }
             }
+            break
           }
-          break
         }
-      }
-      if (streaming.current) {
-        streaming.current.on('connect', () => {
-          console.log(`connected to ${props.timeline}`)
-        })
-        streaming.current.on('update', (status: Entity.Status) => {
-          if (scrollerRef.current && scrollerRef.current.scrollTop > 10) {
-            setUnreads(current => [status, ...current])
-          } else {
-            setStatuses(current => [status, ...current])
-          }
-        })
+        if (streaming.current) {
+          streaming.current.on('connect', () => {
+            console.log(`connected to ${props.timeline}`)
+          })
+          streaming.current.on('update', (status: Entity.Status) => {
+            if (scrollerRef.current && scrollerRef.current.scrollTop > 10) {
+              setUnreads(current => [status, ...current])
+            } else {
+              setStatuses(current => [status, ...current])
+            }
+          })
+        }
+      } catch (err) {
+        if (err instanceof SessionFrozenError) {
+          console.warn(`streaming blocked for frozen account: ${props.account.domain}`)
+        } else {
+          console.error(err)
+        }
       }
     }
     f()
@@ -146,7 +165,7 @@ export default function Timeline(props: Props) {
         console.log(`closed ${props.timeline}`)
       }
     }
-  }, [props.timeline, props.client, props.account])
+  }, [props.timeline, props.client, props.account, frozen, generation])
 
   const loadFilter = async (tl: string, client: MegalodonInterface): Promise<Array<Entity.Filter>> => {
     try {
@@ -310,6 +329,16 @@ export default function Timeline(props: Props) {
   return (
     <div className="flex timeline-wrapper">
       <section className={`h-full ${timelineClass()}`}>
+        {frozen && (
+          <Alert color="red" className="rounded-none py-2 px-3 text-sm flex items-center justify-between">
+            <span>
+              <FormattedMessage id="accounts.session.frozen" />
+            </span>
+            <Button size="sm" color="white" onClick={() => setReauthOpen(true)}>
+              <FormattedMessage id="accounts.reauthorize.menu" />
+            </Button>
+          </Alert>
+        )}
         <div className="w-full theme-bg theme-text-primary p-2 flex justify-between">
           <div className="text-lg font-bold cursor-pointer" onClick={() => backToTop()}>
             {props.timeline.match(/list_(\d+)/) ? (
@@ -402,6 +431,7 @@ export default function Timeline(props: Props) {
         </div>
       </section>
       <Detail client={props.client} account={props.account} className="detail" openMedia={props.openMedia} />
+      <Reauthorize account={props.account} opened={reauthOpen} close={() => setReauthOpen(false)} />
     </div>
   )
 }

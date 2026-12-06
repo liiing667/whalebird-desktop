@@ -74,7 +74,19 @@
       "token_error": "授权失败。",
       "credential_error": "确认访问令牌失败。"
     },
-    "remove": "移除"
+    "remove": "移除",
+    "reauthorize": {
+      "title": "重新授权账户",
+      "menu": "重新授权",
+      "start": "重新授权",
+      "description": "令牌刷新失败，{domain} 的会话已失效。请重新授权以恢复发帖和流式连接。",
+      "register_error": "无法开始重新授权。"
+    },
+    "session": {
+      "frozen": "会话已失效：访问令牌刷新失败。在重新授权前，发帖与流式连接已暂停。",
+      "frozen_short": "需要重新授权",
+      "active": "会话正常"
+    }
   },
   "notification": {
     "favourite": {

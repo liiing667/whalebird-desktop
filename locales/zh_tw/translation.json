@@ -74,7 +74,19 @@
       "token_error": "無法授權。",
       "credential_error": "無法確認存取令牌。"
     },
-    "remove": "移除"
+    "remove": "移除",
+    "reauthorize": {
+      "title": "重新授權帳號",
+      "menu": "重新授權",
+      "start": "重新授權",
+      "description": "權杖重新整理失敗，{domain} 的工作階段已失效。請重新授權以恢復發文與串流連線。",
+      "register_error": "無法開始重新授權。"
+    },
+    "session": {
+      "frozen": "工作階段已失效：存取權杖重新整理失敗。重新授權前，發文與串流連線皆已暫停。",
+      "frozen_short": "需要重新授權",
+      "active": "工作階段正常"
+    }
   },
   "notification": {
     "favourite": {

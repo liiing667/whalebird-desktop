@@ -1,6 +1,6 @@
 import { Account, db } from '@/db'
 import { Card, Chip, List, ListItem, ListItemPrefix, ListItemSuffix, Spinner } from '@material-tailwind/react'
-import generator, { Entity, MegalodonInterface } from 'megalodon'
+import { Entity, MegalodonInterface } from 'megalodon'
 import { useRouter } from 'next/router'
 import { createContext, useContext, useEffect, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
@@ -8,6 +8,7 @@ import { FaBell, FaBookmark, FaGlobe, FaHouse, FaList, FaStar, FaUsers, FaHashta
 import { useIntl } from 'react-intl'
 import Jump from '../Jump'
 import { useUnreads } from '@/provider/unreads'
+import { createSessionClient } from '@/utils/session'
 
 type Context = {
   reloadMenu: () => Promise<void>
@@ -61,19 +62,24 @@ export default function Layout({ children }: LayoutProps) {
 
   useEffect(() => {
     if (!account) return
-    const c = generator(account.sns, account.url, account.access_token, 'Whalebird')
+    const c = createSessionClient(account)
     setClient(c)
     const f = async () => {
-      const res = await c.getLists()
-      setLists(
-        res.data.sort((a, b) => {
-          if (a.title > b.title) {
-            return 1
-          } else {
-            return -1
-          }
-        })
-      )
+      try {
+        const res = await c.getLists()
+        setLists(
+          res.data.sort((a, b) => {
+            if (a.title > b.title) {
+              return 1
+            } else {
+              return -1
+            }
+          })
+        )
+      } catch (err) {
+        setLists([])
+        console.error(err)
+      }
     }
     f()
     const g = async () => {
@@ -87,23 +93,28 @@ export default function Layout({ children }: LayoutProps) {
     }
     g()
     const r = async () => {
-      const res = await c.getFollowRequests()
-      if (res.data.length > 0) {
-        setUnreads(current =>
-          Object.assign({}, current, {
-            [`${account.id?.toString()}_follow_requests`]: res.data.length
-          })
-        )
-        setFollowRequests([
-          {
-            id: 'follow_requests',
-            title: formatMessage({ id: 'timeline.follow_requests' }),
-            icon: <FaUserPlus />,
-            path: `/accounts/${router.query.id}/follow_requests`
-          }
-        ])
-      } else {
+      try {
+        const res = await c.getFollowRequests()
+        if (res.data.length > 0) {
+          setUnreads(current =>
+            Object.assign({}, current, {
+              [`${account.id?.toString()}_follow_requests`]: res.data.length
+            })
+          )
+          setFollowRequests([
+            {
+              id: 'follow_requests',
+              title: formatMessage({ id: 'timeline.follow_requests' }),
+              icon: <FaUserPlus />,
+              path: `/accounts/${router.query.id}/follow_requests`
+            }
+          ])
+        } else {
+          setFollowRequests([])
+        }
+      } catch (err) {
         setFollowRequests([])
+        console.error(err)
       }
     }
     r()

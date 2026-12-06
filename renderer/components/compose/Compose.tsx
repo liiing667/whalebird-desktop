@@ -19,6 +19,7 @@ import Picker from '@emoji-mart/react'
 import { data } from '@/utils/emojiData'
 import EditMedia from './EditMedia'
 import {
+  Alert,
   Button,
   Checkbox,
   IconButton,
@@ -35,6 +36,9 @@ import {
   Textarea
 } from '@material-tailwind/react'
 import { Account } from '@/db'
+import { useSessions } from '@/provider/sessions'
+import { SessionFrozenError } from '@/utils/session'
+import Reauthorize from '@/components/accounts/Reauthorize'
 
 type Props = {
   client: MegalodonInterface
@@ -66,6 +70,9 @@ export default function Compose(props: Props) {
   const uploaderRef = useRef(null)
   const showToast = useToast()
   const textareaRef = useRef<HTMLDivElement>(null)
+  const { isFrozen, frozenError } = useSessions()
+  const [reauthOpen, setReauthOpen] = useState(false)
+  const frozen = isFrozen(props.account.id)
 
   useEffect(() => {
     if (!props.client) return
@@ -105,6 +112,10 @@ export default function Compose(props: Props) {
   }, [maxCharacters, body, spoiler])
 
   const post = async () => {
+    if (frozen) {
+      setReauthOpen(true)
+      return
+    }
     if (props.account.sns !== 'pixelfed' && body.length === 0) return
     if (props.account.sns === 'pixelfed' && attachments.length === 0) {
       showToast({ text: formatMessage({ id: 'alert.validation.attachment_required' }), type: 'failure' })
@@ -143,7 +154,12 @@ export default function Compose(props: Props) {
       reset()
     } catch (err) {
       console.error(err)
-      showToast({ text: formatMessage({ id: 'alert.compose.post_failed' }), type: 'failure' })
+      if (frozenError(err) || err instanceof SessionFrozenError) {
+        showToast({ text: formatMessage({ id: 'accounts.session.frozen' }), type: 'warning' })
+        setReauthOpen(true)
+      } else {
+        showToast({ text: formatMessage({ id: 'alert.compose.post_failed' }), type: 'failure' })
+      }
     } finally {
       setLoading(false)
     }
@@ -238,6 +254,16 @@ export default function Compose(props: Props) {
 
   return (
     <div className="px-4 pb-4">
+      {frozen && (
+        <Alert color="red" className="mb-2 py-2 px-3 text-sm flex items-center justify-between">
+          <span>
+            <FormattedMessage id="accounts.session.frozen" />
+          </span>
+          <Button size="sm" color="white" onClick={() => setReauthOpen(true)}>
+            <FormattedMessage id="accounts.reauthorize.menu" />
+          </Button>
+        </Alert>
+      )}
       <form id="form">
         {cw && (
           <Input
@@ -261,6 +287,7 @@ export default function Compose(props: Props) {
             value={body}
             onChange={ev => setBody(ev.target.value)}
             ref={textareaRef}
+            disabled={frozen}
           />
           <Popover open={popoverEmoji} handler={setPopoverEmoji}>
             <PopoverHandler>
@@ -308,6 +335,7 @@ export default function Compose(props: Props) {
             onClick={selectFile}
             className="text-gray-400 hover:text-gray-600 text-base"
             title={formatMessage({ id: 'compose.actions.attachment' })}
+            disabled={frozen}
           >
             <FaPaperclip />
           </IconButton>
@@ -317,6 +345,7 @@ export default function Compose(props: Props) {
             onClick={togglePoll}
             className="text-gray-400 hover:text-gray-600 text-base"
             title={formatMessage({ id: 'compose.actions.poll' })}
+            disabled={frozen}
           >
             <FaListCheck />
           </IconButton>
@@ -386,12 +415,19 @@ export default function Compose(props: Props) {
         </div>
         <div className="mr-1 flex items-center gap-2">
           <span className="text-gray-400">{remaining}</span>
-          <IconButton disabled={loading} onClick={post} variant="text" size="sm" title={formatMessage({ id: 'compose.actions.post' })}>
+          <IconButton
+            disabled={loading || frozen}
+            onClick={post}
+            variant="text"
+            size="sm"
+            title={formatMessage({ id: 'compose.actions.post' })}
+          >
             <FaPaperPlane className="text-base text-gray-600" />
           </IconButton>
         </div>
       </div>
       <EditMedia media={editMedia} close={closeDescription} client={props.client} />
+      <Reauthorize account={props.account} opened={reauthOpen} close={() => setReauthOpen(false)} />
     </div>
   )
 }

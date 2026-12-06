@@ -2,13 +2,14 @@ import { useRouter } from 'next/router'
 import Timeline from '@/components/timelines/Timeline'
 import { useEffect, useReducer, useState } from 'react'
 import { Account, db } from '@/db'
-import generator, { Entity, MegalodonInterface } from 'megalodon'
+import { Entity, MegalodonInterface } from 'megalodon'
 import Notifications from '@/components/timelines/Notifications'
 import DirectMessages from '@/components/timelines/DirectMessages'
 import Search from '@/components/timelines/Search'
 import Media from '@/components/Media'
 import Report from '@/components/report/Report'
 import FollowRequests from '@/components/timelines/FollowRequests'
+import { createSessionClient } from '@/utils/session'
 
 export default function Page() {
   const router = useRouter()
@@ -27,7 +28,7 @@ export default function Page() {
         const a = await db.accounts.get(parseInt(router.query.id as string))
         if (a) {
           setAccount(a)
-          const c = generator(a.sns, a.url, a.access_token, 'Whalebird')
+          const c = createSessionClient(a)
           setClient(c)
         }
       }

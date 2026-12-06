@@ -11,6 +11,8 @@ import { Marker } from '@/entities/marker'
 import { FaCheck, FaRotateRight } from 'react-icons/fa6'
 import { useToast } from '@/provider/toast'
 import { useUnreads } from '@/provider/unreads'
+import { useSessions } from '@/provider/sessions'
+import { SessionFrozenError } from '@/utils/session'
 
 const TIMELINE_STATUSES_COUNT = 30
 const TIMELINE_MAX_STATUSES = 2147483647
@@ -36,26 +38,36 @@ export default function Notifications(props: Props) {
   const showToast = useToast()
   const { setUnreads } = useUnreads()
   const { formatMessage } = useIntl()
+  const { isFrozen, sessionState } = useSessions()
+  const frozen = isFrozen(props.account.id)
+  const generation = sessionState(props.account.id).generation
 
   useEffect(() => {
     const f = async () => {
-      const f = await loadFilter(props.client)
-      setFilters(f)
-      const res = await loadNotifications(props.client)
-      setNotifications(res)
-      updateMarker(props.client)
-      streaming.current = await props.client.userStreaming()
-      streaming.current.on('connect', () => {
-        console.log('connected to notifications')
-      })
-      streaming.current.on('notification', (notification: Entity.Notification) => {
-        if (scrollerRef.current && scrollerRef.current.scrollTop > 10) {
-          setUnreadNotifications(current => [notification, ...current])
-        } else {
-          setNotifications(current => [notification, ...current])
-        }
+      try {
+        const f = await loadFilter(props.client)
+        setFilters(f)
+        const res = await loadNotifications(props.client)
+        setNotifications(res)
         updateMarker(props.client)
-      })
+        if (frozen) return
+        streaming.current = await props.client.userStreaming()
+        streaming.current.on('connect', () => {
+          console.log('connected to notifications')
+        })
+        streaming.current.on('notification', (notification: Entity.Notification) => {
+          if (scrollerRef.current && scrollerRef.current.scrollTop > 10) {
+            setUnreadNotifications(current => [notification, ...current])
+          } else {
+            setNotifications(current => [notification, ...current])
+          }
+          updateMarker(props.client)
+        })
+      } catch (err) {
+        if (!(err instanceof SessionFrozenError)) {
+          console.error(err)
+        }
+      }
     }
     f()
 
@@ -70,7 +82,7 @@ export default function Notifications(props: Props) {
         console.log('closed notifications')
       }
     }
-  }, [props.client])
+  }, [props.client, frozen, generation])
 
   useEffect(() => {
     // In pleroma, last_read_id is incorrect.

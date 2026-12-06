@@ -124,7 +124,8 @@ export default function New(props: NewProps) {
       refresh_token: tokenData.refresh_token,
       url: `https://${domain}`,
       domain: domain,
-      sns: sns
+      sns: sns,
+      session_generation: 0
     })
     close()
   }

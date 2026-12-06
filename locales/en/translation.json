@@ -74,7 +74,19 @@
       "token_error": "Failed to authorize.",
       "credential_error": "Failed to confirm access token."
     },
-    "remove": "Remove"
+    "remove": "Remove",
+    "reauthorize": {
+      "title": "Re-authorize account",
+      "menu": "Re-authorize",
+      "start": "Re-authorize",
+      "description": "Your session for {domain} is no longer valid because the token refresh failed. Re-authorize to restore posting and streaming.",
+      "register_error": "Failed to start re-authorization."
+    },
+    "session": {
+      "frozen": "Session expired: token refresh failed. Posting and streaming are paused until you re-authorize.",
+      "frozen_short": "Re-auth required",
+      "active": "Session active"
+    }
   },
   "notification": {
     "favourite": {

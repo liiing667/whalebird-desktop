@@ -1,5 +1,5 @@
 import { CSSProperties, useContext, useEffect, useState } from 'react'
-import { FaGear, FaIdCard, FaPlus, FaTrash } from 'react-icons/fa6'
+import { FaCircleCheck, FaGear, FaIdCard, FaPlus, FaTriangleExclamation, FaTrash } from 'react-icons/fa6'
 import { Account, db } from '@/db'
 import NewAccount from '@/components/accounts/New'
 import Settings from '@/components/Settings'
@@ -22,7 +22,9 @@ import Thirdparty from '../Thirdparty'
 import { useUnreads } from '@/provider/unreads'
 import { useAccounts } from '@/provider/accounts'
 import { invoke } from '@/utils/invoke'
-import generator from 'megalodon'
+import Reauthorize from '../accounts/Reauthorize'
+import { createSessionClient } from '@/utils/session'
+import { useSessions } from '@/provider/sessions'
 
 const defaultFontFamily = [
   'Apple-System',
@@ -56,6 +58,8 @@ export default function Layout({ children }: LayoutProps) {
   const { formatMessage } = useIntl()
   const { unreads } = useUnreads()
   const { addAccount, removeAccount, removeAll } = useAccounts()
+  const { isFrozen } = useSessions()
+  const [reauthAccount, setReauthAccount] = useState<Account | null>(null)
 
   for (let i = 1; i < 9; i++) {
     useHotkeys(`mod+${i}`, () => {
@@ -73,9 +77,15 @@ export default function Layout({ children }: LayoutProps) {
       setAccounts(acct)
       acct.forEach(async account => {
         addAccount(account)
-        const cli = generator(account.sns, account.url, account.access_token, 'Whalebird')
-        const a = await cli.verifyAccountCredentials()
-        await db.accounts.update(account.id, { avatar: a.data.avatar })
+        const cli = createSessionClient(account)
+        try {
+          const a = await cli.verifyAccountCredentials()
+          await db.accounts.update(account.id, { avatar: a.data.avatar })
+        } catch (err) {
+          // A refresh failure freezes the session via the session client; the
+          // stale avatar simply remains in place until re-authorization.
+          console.error(err)
+        }
       })
     }
     fn()
@@ -176,6 +186,24 @@ export default function Layout({ children }: LayoutProps) {
                   </PopoverHandler>
                   <PopoverContent>
                     <List className="py-2 px-0">
+                      <ListItem className="py-2 px-4 rounded-none pointer-events-none">
+                        <ListItemPrefix>
+                          {isFrozen(account.id) ? (
+                            <FaTriangleExclamation className="text-red-500" />
+                          ) : (
+                            <FaCircleCheck className="text-green-500" />
+                          )}
+                        </ListItemPrefix>
+                        <FormattedMessage
+                          id={isFrozen(account.id) ? 'accounts.session.frozen_short' : 'accounts.session.active'}
+                        />
+                      </ListItem>
+                      <ListItem onClick={() => setReauthAccount(account)} className="py-2 px-4 rounded-none">
+                        <ListItemPrefix>
+                          <FaIdCard />
+                        </ListItemPrefix>
+                        <FormattedMessage id="accounts.reauthorize.menu" />
+                      </ListItem>
                       <ListItem onClick={() => deleteAccount(account)} className="py-2 px-4 rounded-none">
                         <ListItemPrefix>
                           <FaTrash />
@@ -185,17 +213,34 @@ export default function Layout({ children }: LayoutProps) {
                     </List>
                   </PopoverContent>
                 </Popover>
-                <Badge className="mt-1" color="green" invisible={!(unreads[account.id.toString()] > 0)}>
+                <Badge
+                  className="mt-1"
+                  color={isFrozen(account.id) ? 'red' : 'green'}
+                  invisible={!isFrozen(account.id) && !(unreads[account.id.toString()] > 0)}
+                >
                   <Avatar
                     alt={account.domain}
                     src={account.avatar}
-                    title={`${account.username}@${account.domain}`}
-                    aria-label={`${account.username}@${account.domain}`}
                     className="p-1"
                     onClick={() => openAccount(account.id)}
                     onContextMenu={(e) => openContextMenu(account.id, e)}
+                    title={
+                      isFrozen(account.id)
+                        ? `${account.username}@${account.domain} — ${formatMessage({ id: 'accounts.session.frozen' })}`
+                        : `${account.username}@${account.domain}`
+                    }
+                    aria-label={
+                      isFrozen(account.id)
+                        ? `${account.username}@${account.domain} — ${formatMessage({ id: 'accounts.session.frozen' })}`
+                        : `${account.username}@${account.domain}`
+                    }
                   />
                 </Badge>
+                {isFrozen(account.id) && (
+                  <p className="text-[10px] text-red-500 text-center leading-tight mt-1">
+                    <FormattedMessage id="accounts.session.frozen_short" />
+                  </p>
+                )}
               </div>
             ))}
             <div className="flex flex-col items-center">
@@ -255,6 +300,9 @@ export default function Layout({ children }: LayoutProps) {
           </div>
         </aside>
         {children}
+        {reauthAccount && (
+          <Reauthorize account={reauthAccount} opened={reauthAccount !== null} close={() => setReauthAccount(null)} />
+        )}
         <Settings opened={openSettings} close={() => setOpenSettings(false)} reloadSettings={loadSettings} />
         <Thirdparty opened={openThirdparty} close={() => setOpenThirdparty(false)} />
       </main>

@@ -7,6 +7,10 @@ import { ThemeProvider } from '@material-tailwind/react'
 import { ToastProvider } from '@/provider/toast'
 import { UnreadsProvider } from '@/provider/unreads'
 import { AccountsProvider } from '@/provider/accounts'
+import { SessionsProvider } from '@/provider/sessions'
+import { warmupSessionClient } from '@/utils/session'
+
+warmupSessionClient().catch(err => console.error('failed to initialize megalodon client', err))
 
 export default function MyApp({ Component, pageProps }: AppProps) {
   const customTheme = {
@@ -366,13 +370,15 @@ export default function MyApp({ Component, pageProps }: AppProps) {
       <IntlProviderWrapper>
         <ToastProvider>
           <UnreadsProvider>
-            <AccountsProvider>
-              <AccountLayout>
-                <TimelineLayout>
-                  <Component {...pageProps} />
-                </TimelineLayout>
-              </AccountLayout>
-            </AccountsProvider>
+            <SessionsProvider>
+              <AccountsProvider>
+                <AccountLayout>
+                  <TimelineLayout>
+                    <Component {...pageProps} />
+                  </TimelineLayout>
+                </AccountLayout>
+              </AccountsProvider>
+            </SessionsProvider>
           </UnreadsProvider>
         </ToastProvider>
       </IntlProviderWrapper>
