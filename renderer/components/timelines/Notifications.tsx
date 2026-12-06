@@ -11,6 +11,12 @@ import { Marker } from '@/entities/marker'
 import { FaCheck, FaRotateRight } from 'react-icons/fa6'
 import { useToast } from '@/provider/toast'
 import { useUnreads } from '@/provider/unreads'
+import {
+  FOLLOW_REQUEST_STATE_CHANGED_EVENT,
+  filterPendingFollowRequestNotifications,
+  getFollowRequestNotificationRequesterId,
+  isFollowRequestResolved
+} from '@/utils/followRequests'
 
 const TIMELINE_STATUSES_COUNT = 30
 const TIMELINE_MAX_STATUSES = 2147483647
@@ -48,7 +54,11 @@ export default function Notifications(props: Props) {
       streaming.current.on('connect', () => {
         console.log('connected to notifications')
       })
-      streaming.current.on('notification', (notification: Entity.Notification) => {
+      streaming.current.on('notification', async (notification: Entity.Notification) => {
+        const requestId = getFollowRequestNotificationRequesterId(notification)
+        if (requestId && (await isFollowRequestResolved(props.account, requestId))) {
+          return
+        }
         if (scrollerRef.current && scrollerRef.current.scrollTop > 10) {
           setUnreadNotifications(current => [notification, ...current])
         } else {
@@ -73,6 +83,19 @@ export default function Notifications(props: Props) {
   }, [props.client])
 
   useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent).detail
+      if (!detail || String(detail.accountId) !== String(props.account.id)) return
+      const isResolvedNotification = (notification: Entity.Notification) =>
+        getFollowRequestNotificationRequesterId(notification) === String(detail.requestId)
+      setNotifications(current => current.filter(notification => !isResolvedNotification(notification)))
+      setUnreadNotifications(current => current.filter(notification => !isResolvedNotification(notification)))
+    }
+    window.addEventListener(FOLLOW_REQUEST_STATE_CHANGED_EVENT, handler)
+    return () => window.removeEventListener(FOLLOW_REQUEST_STATE_CHANGED_EVENT, handler)
+  }, [props.account])
+
+  useEffect(() => {
     // In pleroma, last_read_id is incorrect.
     // Items that have not been marked may also be read. So, if marker has unread_count, we should use it for unreads.
     if (marker && marker.unread_count) {
@@ -93,7 +116,7 @@ export default function Notifications(props: Props) {
       options = Object.assign({}, options, { max_id: maxId })
     }
     const res = await client.getNotifications(options)
-    return res.data
+    return await filterPendingFollowRequestNotifications(props.account, res.data)
   }
 
   const updateMarker = async (client: MegalodonInterface) => {
@@ -233,6 +256,11 @@ export default function Notifications(props: Props) {
                       account={props.account}
                       notification={notification}
                       onRefresh={updateStatus}
+                      onFollowRequestResolved={requestId =>
+                        setNotifications(current =>
+                          current.filter(item => getFollowRequestNotificationRequesterId(item) !== `${requestId}`)
+                        )
+                      }
                       key={notification.id}
                       openMedia={props.openMedia}
                       filters={filters}

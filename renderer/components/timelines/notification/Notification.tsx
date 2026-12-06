@@ -9,6 +9,7 @@ type Props = {
   account: Account
   client: MegalodonInterface
   onRefresh: (status: Entity.Status) => void
+  onFollowRequestResolved?: (requestId: string) => void
   openMedia: (media: Array<Entity.Attachment>, index: number) => void
   filters: Array<Entity.Filter>
 }
@@ -55,8 +56,16 @@ export default function Notification(props: Props) {
       }
     }
     case 'follow':
-    case 'follow_request':
       return <Follow notification={props.notification} />
+    case 'follow_request':
+      return (
+        <Follow
+          notification={props.notification}
+          account={props.account}
+          client={props.client}
+          onResolved={() => props.onFollowRequestResolved?.(`${props.notification.account.id}`)}
+        />
+      )
 
     default: {
       return null

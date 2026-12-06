@@ -8,6 +8,7 @@ import { FaBell, FaBookmark, FaGlobe, FaHouse, FaList, FaStar, FaUsers, FaHashta
 import { useIntl } from 'react-intl'
 import Jump from '../Jump'
 import { useUnreads } from '@/provider/unreads'
+import { FOLLOW_REQUEST_STATE_CHANGED_EVENT, loadPendingFollowRequests } from '@/utils/followRequests'
 
 type Context = {
   reloadMenu: () => Promise<void>
@@ -61,10 +62,13 @@ export default function Layout({ children }: LayoutProps) {
 
   useEffect(() => {
     if (!account) return
+    let active = true
+    const accountKey = account.id?.toString()
     const c = generator(account.sns, account.url, account.access_token, 'Whalebird')
     setClient(c)
     const f = async () => {
       const res = await c.getLists()
+      if (!active) return
       setLists(
         res.data.sort((a, b) => {
           if (a.title > b.title) {
@@ -79,19 +83,22 @@ export default function Layout({ children }: LayoutProps) {
     const g = async () => {
       try {
         const res = await c.getFollowedTags()
+        if (!active) return
         setFollowedTags(res.data)
       } catch (err) {
+        if (!active) return
         setFollowedTags([])
         console.error(err)
       }
     }
     g()
-    const r = async () => {
-      const res = await c.getFollowRequests()
-      if (res.data.length > 0) {
+    const refreshFollowRequests = async () => {
+      const data = await loadPendingFollowRequests(account, c)
+      if (!active) return
+      if (data.length > 0) {
         setUnreads(current =>
           Object.assign({}, current, {
-            [`${account.id?.toString()}_follow_requests`]: res.data.length
+            [`${accountKey}_follow_requests`]: data.length
           })
         )
         setFollowRequests([
@@ -103,10 +110,35 @@ export default function Layout({ children }: LayoutProps) {
           }
         ])
       } else {
+        setUnreads(current => {
+          const next = Object.assign({}, current)
+          delete next[`${accountKey}_follow_requests`]
+          return next
+        })
         setFollowRequests([])
       }
     }
-    r()
+    // Do not keep the previous account's menu badge while the new account is
+    // being loaded. Follow request state is scoped by the local account ID.
+    setFollowRequests([])
+    setUnreads(current => {
+      const next = Object.assign({}, current)
+      delete next[`${accountKey}_follow_requests`]
+      return next
+    })
+    refreshFollowRequests()
+
+    const onFollowRequestStateChanged = (event: Event) => {
+      const detail = (event as CustomEvent).detail
+      if (!detail || String(detail.accountId) !== accountKey) return
+      refreshFollowRequests()
+    }
+    window.addEventListener(FOLLOW_REQUEST_STATE_CHANGED_EVENT, onFollowRequestStateChanged)
+
+    return () => {
+      active = false
+      window.removeEventListener(FOLLOW_REQUEST_STATE_CHANGED_EVENT, onFollowRequestStateChanged)
+    }
   }, [account])
 
   const pages: Array<Timeline> = [
@@ -191,11 +223,13 @@ export default function Layout({ children }: LayoutProps) {
             >
               <ListItemPrefix>{page.icon}</ListItemPrefix>
               <span className="sidebar-menu text-ellipsis whitespace-nowrap overflow-hidden">{page.title}</span>
-              {(page.id === 'notifications' && unreads[account?.id?.toString()]) ||
-              (page.id === 'follow_requests' && unreads[`${account.id.toString()}_follow_requests`]) ? (
+              {(page.id === 'notifications' ? unreads[account?.id?.toString()] : undefined) ||
+              (page.id === 'follow_requests' ? unreads[`${account.id.toString()}_follow_requests`] : undefined) ? (
                 <ListItemSuffix className="sidebar-toolchip">
                   <Chip
-                    value={unreads[account.id.toString()] || unreads[`${account.id.toString()}_follow_requests`]}
+                    value={
+                      page.id === 'notifications' ? unreads[account.id.toString()] : unreads[`${account.id.toString()}_follow_requests`]
+                    }
                     variant="ghost"
                     size="sm"
                     className="rounded-full theme-text-primary theme-badge"

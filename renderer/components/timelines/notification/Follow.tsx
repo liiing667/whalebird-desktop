@@ -1,5 +1,8 @@
-import { Entity } from 'megalodon'
-import { FaUserPlus } from 'react-icons/fa6'
+import { Account } from '@/db'
+import { resolveFollowRequest } from '@/utils/followRequests'
+import { Entity, MegalodonInterface } from 'megalodon'
+import { useState } from 'react'
+import { FaCheck, FaUserPlus, FaXmark } from 'react-icons/fa6'
 import { FormattedMessage, useIntl } from 'react-intl'
 import emojify from '@/utils/emojify'
 import { Avatar } from '@material-tailwind/react'
@@ -7,14 +10,36 @@ import { useRouter } from 'next/router'
 
 type Props = {
   notification: Entity.Notification
+  account?: Account
+  client?: MegalodonInterface
+  onResolved?: () => void
 }
 
 export default function Follow(props: Props) {
   const { formatMessage } = useIntl()
   const router = useRouter()
+  const [resolving, setResolving] = useState(false)
 
   const openUser = (id: string) => {
     router.push({ query: { id: router.query.id, timeline: router.query.timeline, user_id: id, detail: true } })
+  }
+
+  const resolve = async (state: 'accepted' | 'rejected') => {
+    if (resolving) return
+    const account = props.account
+    const client = props.client
+    if (!account || !client) return
+    setResolving(true)
+    try {
+      const result = await resolveFollowRequest(account, client, `${props.notification.account.id}`, state)
+      if (result === 'resolved' || result === 'already-resolved') {
+        props.onResolved?.()
+      }
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setResolving(false)
+    }
   }
 
   return (
@@ -66,6 +91,26 @@ export default function Follow(props: Props) {
           <div className="text-gray-600 dark:text-gray-500">
             <FormattedMessage id="notification.follow.followers" values={{ num: props.notification.account.followers_count }} />
           </div>
+          {props.notification.type === 'follow_request' && props.account && props.client ? (
+            <div className="flex gap-4 py-1">
+              <button
+                title={formatMessage({ id: 'follow_requests.authorize' })}
+                aria-label={formatMessage({ id: 'follow_requests.authorize' })}
+                onClick={() => resolve('accepted')}
+                disabled={resolving}
+              >
+                <FaCheck />
+              </button>
+              <button
+                title={formatMessage({ id: 'follow_requests.reject' })}
+                aria-label={formatMessage({ id: 'follow_requests.reject' })}
+                onClick={() => resolve('rejected')}
+                disabled={resolving}
+              >
+                <FaXmark />
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

@@ -5,6 +5,7 @@ import generator, { Entity, MegalodonInterface, WebSocketInterface } from 'megal
 import { createContext, useContext, useRef, useState } from 'react'
 import { useUnreads } from './unreads'
 import { useIntl } from 'react-intl'
+import { getFollowRequestNotificationRequesterId, isFollowRequestResolved } from '@/utils/followRequests'
 
 type Context = {
   addAccount: (account: Account) => void
@@ -85,7 +86,11 @@ export const AccountsProvider: React.FC<Props> = ({ children }) => {
     socket.on('connect', () => {
       console.log(`connect to user streaming for ${account.domain}`)
     })
-    socket.on('notification', (notification: Entity.Notification) => {
+    socket.on('notification', async (notification: Entity.Notification) => {
+      const requestId = getFollowRequestNotificationRequesterId(notification)
+      if (requestId && (await isFollowRequestResolved(account, requestId))) {
+        return
+      }
       const [title, body, icon] = generateNotification(notification, formatMessage)
       if (title.length > 0) {
         new window.Notification(title, { body: body, icon: icon })

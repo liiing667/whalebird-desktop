@@ -6,6 +6,7 @@ import User from './followRequests/User'
 import Detail from '../detail/Detail'
 import { Account } from '@/db'
 import { useUnreads } from '@/provider/unreads'
+import { FOLLOW_REQUEST_STATE_CHANGED_EVENT, loadPendingFollowRequests } from '@/utils/followRequests'
 
 type Props = {
   client: MegalodonInterface
@@ -23,10 +24,21 @@ export default function FollowRequests(props: Props) {
   }, [])
 
   const refreshRequests = async () => {
-    const res = await props.client.getFollowRequests()
-    setRequests(res.data)
-    return res.data
+    const data = await loadPendingFollowRequests(props.account, props.client)
+    setRequests(data)
+    updateUnreads(data.length)
+    return data
   }
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent).detail
+      if (!detail || String(detail.accountId) !== String(props.account.id)) return
+      refreshRequests()
+    }
+    window.addEventListener(FOLLOW_REQUEST_STATE_CHANGED_EVENT, handler)
+    return () => window.removeEventListener(FOLLOW_REQUEST_STATE_CHANGED_EVENT, handler)
+  }, [props.account, props.client])
 
   const updateUnreads = (length: number) => {
     setUnreads(current =>
@@ -57,10 +69,10 @@ export default function FollowRequests(props: Props) {
               <User
                 key={r.id}
                 user={r}
+                account={props.account}
                 client={props.client}
                 refresh={async () => {
-                  const data = await refreshRequests()
-                  updateUnreads(data.length)
+                  await refreshRequests()
                 }}
               />
             ))}
