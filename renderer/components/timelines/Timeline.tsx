@@ -397,7 +397,7 @@ export default function Timeline(props: Props) {
           )}
 
           <div ref={composeRef}>
-            <Compose client={props.client} account={props.account} />
+            <Compose key={`${props.account.id}-new`} client={props.client} account={props.account} />
           </div>
         </div>
       </section>
