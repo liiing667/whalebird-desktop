@@ -115,6 +115,7 @@ export default function Detail(props: Props) {
           </div>
           {target === 'status' && (
             <Thread
+              key={router.query.status_id as string}
               client={props.client}
               account={props.account}
               status_id={router.query.status_id as string}
