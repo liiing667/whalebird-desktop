@@ -200,6 +200,12 @@
       "socks": "socks",
       "host": "Host",
       "port": "Port"
+    },
+    "notification": {
+      "title": "Desktop notifications",
+      "enabled": "Enable desktop notifications",
+      "privacy_preview": "Show sender and content preview",
+      "privacy_preview_hint": "Turn off to hide private content in system alerts"
     }
   },
   "thirdparty": {

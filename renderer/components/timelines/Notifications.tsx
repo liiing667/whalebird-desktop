@@ -11,6 +11,8 @@ import { Marker } from '@/entities/marker'
 import { FaCheck, FaRotateRight } from 'react-icons/fa6'
 import { useToast } from '@/provider/toast'
 import { useUnreads } from '@/provider/unreads'
+import generateNotification from '@/utils/notification'
+import { applyPrivacySettings, dispatchDesktopNotification, loadSettings, markNotificationsReadUpTo } from '@/utils/desktop-notification'
 
 const TIMELINE_STATUSES_COUNT = 30
 const TIMELINE_MAX_STATUSES = 2147483647
@@ -53,6 +55,24 @@ export default function Notifications(props: Props) {
           setUnreadNotifications(current => [notification, ...current])
         } else {
           setNotifications(current => [notification, ...current])
+        }
+        // This timeline pane runs its own user streaming connection, so the
+        // same event is observed here and in the global account provider. The
+        // shared desktop notification manager deduplicates on the
+        // account + notification primary key and only one system alert can be
+        // published, after the window visibility confirmation delay.
+        const [title, body, icon] = generateNotification(notification, formatMessage)
+        if (title.length > 0 && props.account.id !== undefined) {
+          const settings = loadSettings(props.account.id)
+          const preview = applyPrivacySettings(title, body, settings)
+          dispatchDesktopNotification({
+            accountId: props.account.id,
+            notificationId: notification.id,
+            title: preview.title,
+            body: preview.body,
+            icon,
+            receivedAt: Date.now()
+          })
         }
         updateMarker(props.client)
       })
@@ -129,6 +149,11 @@ export default function Notifications(props: Props) {
       await props.client.saveMarkers({ notifications: { last_read_id: notifications[0].id } })
       if (props.account.sns === 'pleroma') {
         await props.client.readNotifications({ max_id: notifications[0].id })
+      }
+      // Cancel any desktop alert still waiting for the visibility confirmation
+      // so that notifications already marked read never pop in the tray.
+      if (props.account.id !== undefined) {
+        markNotificationsReadUpTo(props.account.id, notifications[0].id)
       }
       const res = await props.client.getMarkers(['notifications'])
       const marker = res.data as Entity.Marker

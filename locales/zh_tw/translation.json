@@ -217,6 +217,12 @@
       "socks": "socks",
       "host": "Host",
       "port": "Port"
+    },
+    "notification": {
+      "title": "桌面通知",
+      "enabled": "啟用桌面通知",
+      "privacy_preview": "顯示傳送者與內容預覽",
+      "privacy_preview_hint": "關閉後系統提醒將隱藏私人內容"
     }
   },
   "thirdparty": {

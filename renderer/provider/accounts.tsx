@@ -1,5 +1,6 @@
 import { Account } from '@/db'
 import generateNotification from '@/utils/notification'
+import { applyPrivacySettings, dispatchDesktopNotification, loadSettings } from '@/utils/desktop-notification'
 import { unreadCount } from '@/entities/marker'
 import generator, { Entity, MegalodonInterface, WebSocketInterface } from 'megalodon'
 import { createContext, useContext, useRef, useState } from 'react'
@@ -87,8 +88,19 @@ export const AccountsProvider: React.FC<Props> = ({ children }) => {
     })
     socket.on('notification', (notification: Entity.Notification) => {
       const [title, body, icon] = generateNotification(notification, formatMessage)
-      if (title.length > 0) {
-        new window.Notification(title, { body: body, icon: icon })
+      if (title.length > 0 && account.id !== undefined) {
+        // Account settings still control both whether an alert is allowed and
+        // whether private content may appear in the system tray preview.
+        const settings = loadSettings(account.id)
+        const preview = applyPrivacySettings(title, body, settings)
+        dispatchDesktopNotification({
+          accountId: account.id,
+          notificationId: notification.id,
+          title: preview.title,
+          body: preview.body,
+          icon,
+          receivedAt: Date.now()
+        })
       }
       updateUnreads(account, client)
     })

@@ -1,8 +1,22 @@
 import { localeType } from '@/provider/i18n'
 import { invoke } from '@/utils/invoke'
-import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, Input, Option, Radio, Select, Typography } from '@material-tailwind/react'
+import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/utils/desktop-notification'
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  DialogHeader,
+  Input,
+  Option,
+  Radio,
+  Select,
+  Switch,
+  Typography
+} from '@material-tailwind/react'
 import { ChangeEvent, useEffect, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
+import { Account, db } from '@/db'
 
 type Props = {
   opened: boolean
@@ -113,6 +127,9 @@ export default function Settings(props: Props) {
   const [proxyPort, setProxyPort] = useState<string | null>(null)
   const [fontFamilies, setFontFamilies] = useState<Array<string>>([])
   const [fontFamily, setFontFamily] = useState<string | null>(null)
+  const [accounts, setAccounts] = useState<Array<Account>>([])
+  const [notificationEnabled, setNotificationEnabled] = useState<{ [key: number]: boolean }>({})
+  const [privacyPreview, setPrivacyPreview] = useState<{ [key: number]: boolean }>({})
   const { formatMessage } = useIntl()
 
   useEffect(() => {
@@ -160,8 +177,36 @@ export default function Settings(props: Props) {
       if (proxyPort) {
         setProxyPort(proxyPort)
       }
+      loadNotificationSettings()
     }
   }, [])
+
+  const loadNotificationSettings = async () => {
+    const accts = await db.accounts.toArray()
+    setAccounts(accts)
+    const enabled: { [key: number]: boolean } = {}
+    const preview: { [key: number]: boolean } = {}
+    accts.forEach(a => {
+      if (a.id === undefined) return
+      const s = loadSettings(a.id)
+      enabled[a.id] = s.enabled
+      preview[a.id] = s.privacyPreview
+    })
+    setNotificationEnabled(enabled)
+    setPrivacyPreview(preview)
+  }
+
+  const notificationEnabledChanged = (accountId: number, value: boolean) => {
+    setNotificationEnabled(current => Object.assign({}, current, { [accountId]: value }))
+    const current = loadSettings(accountId)
+    saveSettings(accountId, { ...current, enabled: value })
+  }
+
+  const privacyPreviewChanged = (accountId: number, value: boolean) => {
+    setPrivacyPreview(current => Object.assign({}, current, { [accountId]: value }))
+    const current = loadSettings(accountId)
+    saveSettings(accountId, { ...current, privacyPreview: value })
+  }
 
   const languageChanged = (e: string) => {
     setLanguage(e as localeType)
@@ -214,6 +259,13 @@ export default function Settings(props: Props) {
       localStorage.setItem('proxyHost', proxyHost)
       localStorage.setItem('proxyPort', proxyPort)
     }
+    accounts.forEach(a => {
+      if (a.id === undefined) return
+      saveSettings(a.id, {
+        enabled: notificationEnabled[a.id] ?? DEFAULT_SETTINGS.enabled,
+        privacyPreview: privacyPreview[a.id] ?? DEFAULT_SETTINGS.privacyPreview
+      })
+    })
     props.reloadSettings()
     props.close()
   }
@@ -304,6 +356,45 @@ export default function Settings(props: Props) {
               </Select>
             </div>
           </div>
+          {accounts.length > 0 ? (
+            <div>
+              <div className="mb-2">
+                <Typography>
+                  <FormattedMessage id="settings.notification.title" />
+                </Typography>
+              </div>
+              <div className="flex flex-col gap-3">
+                {accounts.map(account =>
+                  account.id === undefined ? null : (
+                    <div key={account.id} className="border border-solid border-blue-gray-50 dark:border-blue-gray-800 rounded-md p-3">
+                      <Typography className="font-bold mb-2">
+                        {account.username}@{account.domain}
+                      </Typography>
+                      <Switch
+                        id={`notification-enabled-${account.id}`}
+                        color="blue"
+                        label={<FormattedMessage id="settings.notification.enabled" />}
+                        checked={notificationEnabled[account.id] ?? DEFAULT_SETTINGS.enabled}
+                        onChange={() =>
+                          notificationEnabledChanged(account.id, !(notificationEnabled[account.id] ?? DEFAULT_SETTINGS.enabled))
+                        }
+                      />
+                      <Switch
+                        id={`notification-privacy-${account.id}`}
+                        color="blue"
+                        label={<FormattedMessage id="settings.notification.privacy_preview" />}
+                        checked={privacyPreview[account.id] ?? DEFAULT_SETTINGS.privacyPreview}
+                        onChange={() => privacyPreviewChanged(account.id, !(privacyPreview[account.id] ?? DEFAULT_SETTINGS.privacyPreview))}
+                      />
+                      <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-1">
+                        <FormattedMessage id="settings.notification.privacy_preview_hint" />
+                      </Typography>
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+          ) : null}
           <div>
             <div className="mb-2">
               <Typography>
