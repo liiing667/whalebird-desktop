@@ -231,6 +231,15 @@
     "placeholder": "搜尋時間軸",
     "statuses": "Statuses",
     "accounts": "帳號",
-    "hashtags": "主題標籤"
+    "hashtags": "主題標籤",
+    "history": {
+      "title": "搜尋歷史",
+      "scope_hint": "按帳號與實例隔離",
+      "close": "關閉搜尋歷史",
+      "clear": "清空歷史",
+      "empty": "目前帳號和實例暫無搜尋歷史",
+      "select": "搜尋「{query}」",
+      "remove": "刪除這筆歷史"
+    }
   }
 }

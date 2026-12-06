@@ -231,6 +231,15 @@
     "placeholder": "Search timeline",
     "statuses": "Statuses",
     "accounts": "Accounts",
-    "hashtags": "Hashtags"
+    "hashtags": "Hashtags",
+    "history": {
+      "title": "Search history",
+      "scope_hint": "Isolated by account and instance",
+      "close": "Close search history",
+      "clear": "Clear history",
+      "empty": "No search history for this account and instance",
+      "select": "Search “{query}”",
+      "remove": "Remove history item"
+    }
   }
 }

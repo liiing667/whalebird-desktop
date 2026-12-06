@@ -231,6 +231,15 @@
     "placeholder": "搜索时间线",
     "statuses": "状态",
     "accounts": "账户",
-    "hashtags": "话题标签"
+    "hashtags": "话题标签",
+    "history": {
+      "title": "搜索历史",
+      "scope_hint": "按账号与实例隔离",
+      "close": "关闭搜索历史",
+      "clear": "清空历史",
+      "empty": "当前账号和实例暂无搜索历史",
+      "select": "搜索“{query}”",
+      "remove": "删除这条历史"
+    }
   }
 }

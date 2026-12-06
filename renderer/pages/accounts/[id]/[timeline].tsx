@@ -19,19 +19,28 @@ export default function Page() {
   const [modalState, dispatch] = useReducer(modalReducer, initialModalState)
 
   useEffect(() => {
-    if (router.query.id) {
-      if (router.query.id && typeof localStorage !== 'undefined') {
-        localStorage.setItem('lastAccount', router.query.id as string)
-      }
-      const f = async () => {
-        const a = await db.accounts.get(parseInt(router.query.id as string))
-        if (a) {
-          setAccount(a)
-          const c = generator(a.sns, a.url, a.access_token, 'Whalebird')
-          setClient(c)
-        }
-      }
-      f()
+    if (!router.query.id) return
+
+    let active = true
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('lastAccount', router.query.id as string)
+    }
+    // Never keep the previous account's client/results mounted while the new
+    // account record is being loaded. Search controllers cancel their requests
+    // when this page switches from one account scope to another.
+    setAccount(null)
+    setClient(null)
+
+    const loadAccount = async () => {
+      const account = await db.accounts.get(parseInt(router.query.id as string))
+      if (!active || !account) return
+      setAccount(account)
+      setClient(generator(account.sns, account.url, account.access_token, 'Whalebird'))
+    }
+
+    void loadAccount()
+    return () => {
+      active = false
     }
   }, [router.query.id])
 
@@ -85,6 +94,7 @@ export default function Page() {
       case 'search':
         return (
           <Search
+            key={`search-account-${router.query.id}`}
             client={client}
             account={account}
             openMedia={(media: Array<Entity.Attachment>, index: number) =>
