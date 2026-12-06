@@ -1,4 +1,5 @@
 import path from 'path'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { app, ipcMain, shell, IpcMainInvokeEvent, BrowserWindow, Menu, clipboard, ClipboardItem } from 'electron'
 import serve from 'electron-serve'
 import { createWindow } from './helpers'
@@ -153,4 +154,46 @@ ipcMain.handle('list-fonts', async (_event: IpcMainInvokeEvent) => {
   const systemFonts = new SystemFonts()
   const res = await systemFonts.getFonts()
   return Array.from(new Set(res)).sort()
+})
+
+const mediaArtifactRoot = (): string => path.resolve(app.getPath('userData'), 'media-draft-uploads')
+
+const resolveMediaArtifactKey = (key: string): string => {
+  const root = mediaArtifactRoot()
+  const target = path.resolve(root, String(key ?? ''))
+  if (target !== root && !target.startsWith(`${root}${path.sep}`)) {
+    throw new Error('Invalid media artifact key')
+  }
+  return target
+}
+
+ipcMain.handle('media-artifact:put', async (_event: IpcMainInvokeEvent, payload: { key: string; data: ArrayBuffer | Uint8Array }) => {
+  const target = resolveMediaArtifactKey(payload.key)
+  await mkdir(path.dirname(target), { recursive: true })
+  const buffer = payload.data instanceof Uint8Array ? Buffer.from(payload.data) : Buffer.from(payload.data)
+  await writeFile(target, buffer)
+  return { path: target, size: buffer.length }
+})
+
+ipcMain.handle('media-artifact:read', async (_event: IpcMainInvokeEvent, payload: { key: string }) => {
+  const target = resolveMediaArtifactKey(payload.key)
+  const data = await readFile(target)
+  return { data: new Uint8Array(data), size: data.length }
+})
+
+ipcMain.handle('media-artifact:exists', async (_event: IpcMainInvokeEvent, payload: { key: string }) => {
+  try {
+    await readFile(resolveMediaArtifactKey(payload.key))
+    return { exists: true }
+  } catch {
+    return { exists: false }
+  }
+})
+
+ipcMain.handle('media-artifact:delete', async (_event: IpcMainInvokeEvent, payload: { key: string }) => {
+  await rm(resolveMediaArtifactKey(payload.key), { force: true })
+})
+
+ipcMain.handle('media-artifact:delete-prefix', async (_event: IpcMainInvokeEvent, payload: { prefix: string }) => {
+  await rm(resolveMediaArtifactKey(payload.prefix), { recursive: true, force: true })
 })

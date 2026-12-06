@@ -2,11 +2,14 @@ import { Button, Dialog, DialogBody, DialogHeader, Textarea, Typography } from '
 import { Entity, MegalodonInterface } from 'megalodon'
 import { useEffect, useState } from 'react'
 import { FormattedMessage } from 'react-intl'
+import type { ComposeAttachment } from '@/utils/draft'
 
 type Props = {
-  media: Entity.Attachment | undefined
+  media: Entity.Attachment | ComposeAttachment | undefined
   close: () => void
   client: MegalodonInterface
+  onChange?: (description: string) => void
+  onSaved?: (description: string) => void
 }
 
 export default function EditMedia(props: Props) {
@@ -14,8 +17,10 @@ export default function EditMedia(props: Props) {
 
   useEffect(() => {
     if (props.media) {
+      if (props.media.description) setDescription(props.media.description)
       const f = async () => {
-        const res = await props.client.getMedia(props.media.id)
+        if (!props.media?.id) return
+        const res = await props.client.getMedia(props.media.id as string)
         if (res.data.description) {
           setDescription(res.data.description)
         }
@@ -26,9 +31,15 @@ export default function EditMedia(props: Props) {
 
   const submit = async () => {
     if (!props.media || !props.client) return
+    if (!props.media.id) {
+      props.onSaved?.(description)
+      props.close()
+      return
+    }
     await props.client.updateMedia(props.media.id, {
       description: description
     })
+    props.onSaved?.(description)
   }
 
   const onClose = () => {
@@ -49,8 +60,16 @@ export default function EditMedia(props: Props) {
                 <Typography>
                   <FormattedMessage id="compose.edit_media.label" />
                 </Typography>
-                <Textarea id="description" rows={4} value={description} onChange={ev => setDescription(ev.target.value)} />
-                <Button className="mt-2" onClick={submit}>
+                <Textarea
+                  id="description"
+                  rows={4}
+                  value={description}
+                  onChange={ev => {
+                    setDescription(ev.target.value)
+                    props.onChange?.(ev.target.value)
+                  }}
+                />
+                <Button className="mt-2" onClick={() => void submit()}>
                   <FormattedMessage id="compose.edit_media.submit" />
                 </Button>
               </div>

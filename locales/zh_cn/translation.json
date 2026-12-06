@@ -134,7 +134,18 @@
       "poll": "添加投票",
       "visibility": "更改可见性",
       "cw": "设置内容警告",
-      "post": "发布"
+      "post": "发布",
+      "delete_draft": "删除草稿",
+      "delete_draft_confirm": "删除该草稿并清理未完成上传的所有权引用？",
+      "remove_attachment": "移除附件",
+      "edit_media": "编辑媒体描述"
+    },
+    "upload": {
+      "cancel": "取消上传",
+      "resume": "继续上传",
+      "retry": "重试上传",
+      "uploading": "上传中…",
+      "canceled": "已取消 · 本地文件保留"
     },
     "visibility": {
       "public": "公开",
@@ -168,6 +179,7 @@
       "attachment_required": "请附加图片或视频"
     },
     "upload_error": "上传文件失败",
+    "draft_deleted": "草稿已删除；媒体所有权引用已清理",
     "compose": {
       "post_failed": "发布状态失败"
     },

@@ -134,7 +134,18 @@
       "poll": "Add poll",
       "visibility": "Change visibility",
       "cw": "Set content warning",
-      "post": "Post"
+      "post": "Post",
+      "delete_draft": "Delete draft",
+      "delete_draft_confirm": "Delete this draft and clean its unfinished upload ownership?",
+      "remove_attachment": "Remove attachment",
+      "edit_media": "Edit media description"
+    },
+    "upload": {
+      "cancel": "Cancel upload",
+      "resume": "Resume upload",
+      "retry": "Retry upload",
+      "uploading": "Uploading…",
+      "canceled": "Canceled · local file kept"
     },
     "visibility": {
       "public": "Public",
@@ -168,6 +179,7 @@
       "attachment_required": "Please attache images or videos"
     },
     "upload_error": "Failed to upload the file",
+    "draft_deleted": "Draft deleted; media ownership references cleaned",
     "compose": {
       "post_failed": "Failed to post a status"
     },
