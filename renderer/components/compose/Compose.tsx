@@ -35,6 +35,7 @@ import {
   Textarea
 } from '@material-tailwind/react'
 import { Account } from '@/db'
+import { clearComposeDraft, loadComposeDraft, saveComposeDraft } from '@/drafts'
 
 type Props = {
   client: MegalodonInterface
@@ -61,11 +62,82 @@ export default function Compose(props: Props) {
   const [remaining, setRemaining] = useState<number | null>(null)
   const [popoverVisibility, setPopoverVisibility] = useState(false)
   const [popoverEmoji, setPopoverEmoji] = useState(false)
+  const [draftReady, setDraftReady] = useState(false)
+  const restoredDraftRef = useRef(false)
+  const draftSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const { formatMessage } = useIntl()
   const uploaderRef = useRef(null)
   const showToast = useToast()
   const textareaRef = useRef<HTMLDivElement>(null)
+  const composeAccountId = props.account.id
+  const replyTargetId = props.in_reply_to?.id ?? null
+  const draftState = { body, spoiler, spoilerEnabled: cw, visibility }
+
+  useEffect(() => {
+    let cancelled = false
+    const hydrate = async () => {
+      try {
+        const draft = await loadComposeDraft(composeAccountId, replyTargetId)
+        if (cancelled || !draft) {
+          return
+        }
+        restoredDraftRef.current = true
+        setBody(draft.body)
+        setSpoiler(draft.spoiler)
+        setCW(draft.spoilerEnabled)
+        setVisibility(draft.visibility)
+      } catch (err) {
+        console.error('Failed to restore window draft', err)
+      } finally {
+        if (!cancelled) {
+          setDraftReady(true)
+        }
+      }
+    }
+    hydrate()
+    return () => {
+      cancelled = true
+    }
+  }, [composeAccountId, replyTargetId])
+
+  useEffect(() => {
+    if (!draftReady) return
+    if (draftSaveTimer.current) {
+      clearTimeout(draftSaveTimer.current)
+    }
+    draftSaveTimer.current = setTimeout(() => {
+      draftSaveTimer.current = null
+      const isEmpty = draftState.body.length === 0 && draftState.spoiler.length === 0 && !draftState.spoilerEnabled
+      const persistence = isEmpty
+        ? clearComposeDraft(composeAccountId, replyTargetId)
+        : saveComposeDraft(composeAccountId, replyTargetId, draftState)
+      persistence.catch(err => console.error('Failed to persist window draft', err))
+    }, 250)
+    return () => {
+      if (draftSaveTimer.current) {
+        clearTimeout(draftSaveTimer.current)
+        draftSaveTimer.current = null
+      }
+    }
+    // draftState is derived from the individual fields below; keeping the field
+    // dependencies makes the debounce react to each editor change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftReady, body, spoiler, cw, visibility, composeAccountId, replyTargetId])
+
+  useEffect(() => {
+    const flushDraft = () => {
+      if (!draftReady) return
+      const state = { body, spoiler, spoilerEnabled: cw, visibility }
+      if (state.body.length === 0 && state.spoiler.length === 0 && !state.spoilerEnabled) {
+        void clearComposeDraft(composeAccountId, replyTargetId)
+      } else {
+        void saveComposeDraft(composeAccountId, replyTargetId, state)
+      }
+    }
+    window.addEventListener('pagehide', flushDraft)
+    return () => window.removeEventListener('pagehide', flushDraft)
+  }, [draftReady, body, spoiler, cw, visibility, composeAccountId, replyTargetId])
 
   useEffect(() => {
     if (!props.client) return
@@ -91,12 +163,14 @@ export default function Compose(props: Props) {
         const mentionAccounts = [props.in_reply_to.account.acct, ...props.in_reply_to.mentions.map(a => a.acct)]
           .filter((a, i, self) => self.indexOf(a) === i)
           .filter(a => a !== myself.data.username)
-        setBody(`${mentionAccounts.map(m => `@${m}`).join(' ')} `)
-        setVisibility(props.in_reply_to.visibility)
+        if (!restoredDraftRef.current) {
+          setBody(`${mentionAccounts.map(m => `@${m}`).join(' ')} `)
+          setVisibility(props.in_reply_to.visibility)
+        }
       }
       f()
     }
-  }, [props.in_reply_to])
+  }, [props.in_reply_to, draftReady])
 
   useEffect(() => {
     if (maxCharacters) {

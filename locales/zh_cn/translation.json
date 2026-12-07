@@ -197,6 +197,21 @@
     "detail": "详情"
   },
   "settings": {
+    "window": {
+      "title": "窗口布局",
+      "current": "当前窗口：{id}",
+      "topology": "{count} 个显示器 · 拓扑 {epoch}",
+      "main": "主窗口",
+      "second": "窗口 {index}",
+      "visible": "可见",
+      "hidden": "屏幕外",
+      "display": "显示器 {id}",
+      "no_draft": "无草稿",
+      "draft_count": "{count} 份窗口独立草稿",
+      "new": "新建窗口",
+      "recheck": "重新检查布局",
+      "refresh": "刷新"
+    },
     "title": "设置",
     "cancel": "取消",
     "save": "保存",

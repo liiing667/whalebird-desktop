@@ -1,13 +1,137 @@
 import { localeType } from '@/provider/i18n'
 import { invoke } from '@/utils/invoke'
 import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, Input, Option, Radio, Select, Typography } from '@material-tailwind/react'
-import { ChangeEvent, useEffect, useState } from 'react'
+import { ChangeEvent, useCallback, useEffect, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
+import { listAllWindowDrafts } from '@/drafts'
+import { getWindowId } from '@/window-identity'
 
 type Props = {
   opened: boolean
   close: () => void
   reloadSettings: () => void
+}
+
+type WindowDiagnostics = {
+  topologyEpoch?: string
+  displays?: Array<unknown>
+  windows?: Array<{
+    id: string
+    index: number
+    role: 'main' | 'secondary'
+    bounds: { x: number; y: number; width: number; height: number }
+    displayId: number
+    visible: boolean
+    focused: boolean
+    draft?: { preview?: string }
+  }>
+}
+
+const shortWindowId = (windowId: string) => windowId.replace(/^window-/, '').slice(0, 8)
+
+function WindowRecoveryPanel() {
+  const { formatMessage } = useIntl()
+  const [diagnostics, setDiagnostics] = useState<WindowDiagnostics | null>(null)
+  const [drafts, setDrafts] = useState<Array<{ windowId: string; body: string }>>([])
+  const [busy, setBusy] = useState(false)
+  const currentWindowId = getWindowId()
+
+  const refresh = useCallback(async () => {
+    const [windowDiagnostics, allDrafts] = await Promise.all([
+      invoke('window:list', null) as Promise<WindowDiagnostics>,
+      listAllWindowDrafts().catch(() => [])
+    ])
+    setDiagnostics(windowDiagnostics)
+    setDrafts(allDrafts)
+  }, [])
+
+  useEffect(() => {
+    refresh().catch(error => console.error('Failed to load window recovery state', error))
+  }, [refresh])
+
+  const runAction = async (action: string) => {
+    setBusy(true)
+    try {
+      const result = (await invoke(action, null)) as WindowDiagnostics
+      if (result) setDiagnostics(result)
+      const allDrafts = await listAllWindowDrafts().catch(() => [])
+      setDrafts(allDrafts)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const draftPreviewFor = (windowId: string, entry?: { draft?: { preview?: string } }) => {
+    const stored = drafts.find(draft => draft.windowId === windowId)
+    const preview = stored?.body ?? entry?.draft?.preview ?? ''
+    return preview.replace(/\s+/g, ' ').trim()
+  }
+
+  return (
+    <div
+      className="rounded-md border border-blue-gray-200 dark:border-blue-gray-700 p-3 flex flex-col gap-2"
+      data-testid="window-recovery-panel"
+    >
+      <Typography className="font-semibold">
+        <FormattedMessage id="settings.window.title" />
+      </Typography>
+      <p className="text-xs text-gray-500 dark:text-gray-400" data-testid="current-window-id">
+        <FormattedMessage id="settings.window.current" values={{ id: shortWindowId(currentWindowId) }} />
+      </p>
+      <p className="text-xs text-gray-500 dark:text-gray-400" data-testid="display-topology">
+        <FormattedMessage
+          id="settings.window.topology"
+          values={{ count: diagnostics?.displays?.length ?? 0, epoch: diagnostics?.topologyEpoch?.slice(-8) ?? '—' }}
+        />
+      </p>
+      <ul className="flex flex-col gap-1 max-h-40 overflow-y-auto text-xs" data-testid="window-diagnostic-list">
+        {(diagnostics?.windows ?? []).map(window => {
+          const preview = draftPreviewFor(window.id, window)
+          return (
+            <li
+              data-testid="window-diagnostic"
+              data-window-id={window.id}
+              className="rounded bg-blue-gray-50 dark:bg-gray-800 p-2"
+              key={window.id}
+            >
+              <div className="flex justify-between gap-2">
+                <span className="font-medium">
+                  {window.role === 'main'
+                    ? formatMessage({ id: 'settings.window.main' })
+                    : formatMessage({ id: 'settings.window.second' }, { index: window.index + 1 })}
+                  {window.focused ? ' ✓' : ''}
+                </span>
+                <span data-testid="window-visibility" data-visible={String(window.visible)}>
+                  {window.visible ? formatMessage({ id: 'settings.window.visible' }) : formatMessage({ id: 'settings.window.hidden' })}
+                </span>
+              </div>
+              <div className="text-gray-500 dark:text-gray-400">
+                {window.bounds.x},{window.bounds.y} {window.bounds.width}×{window.bounds.height} ·{' '}
+                {formatMessage({ id: 'settings.window.display' }, { id: window.displayId })}
+              </div>
+              <div data-testid="window-draft-preview" className="truncate" title={preview}>
+                {preview || <FormattedMessage id="settings.window.no_draft" />}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="text-xs text-gray-500 dark:text-gray-400" data-testid="draft-count">
+        <FormattedMessage id="settings.window.draft_count" values={{ count: drafts.length }} />
+      </p>
+      <div className="flex gap-2">
+        <Button size="sm" color="blue" disabled={busy} onClick={() => runAction('window:new')} data-testid="new-window-button">
+          <FormattedMessage id="settings.window.new" />
+        </Button>
+        <Button size="sm" variant="text" disabled={busy} onClick={() => runAction('window:reconcile')} data-testid="recheck-layout-button">
+          <FormattedMessage id="settings.window.recheck" />
+        </Button>
+        <Button size="sm" variant="text" onClick={refresh} data-testid="refresh-window-button">
+          <FormattedMessage id="settings.window.refresh" />
+        </Button>
+      </div>
+    </div>
+  )
 }
 
 const languages = [
@@ -265,6 +389,7 @@ export default function Settings(props: Props) {
               </Select>
             </div>
           </div>
+          <WindowRecoveryPanel />
           <div>
             <div className="mb-2">
               <Typography>

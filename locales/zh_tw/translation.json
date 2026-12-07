@@ -197,6 +197,21 @@
     "detail": "詳細資訊"
   },
   "settings": {
+    "window": {
+      "title": "Window layout",
+      "current": "This window: {id}",
+      "topology": "{count} display(s) · topology {epoch}",
+      "main": "Main window",
+      "second": "Window {index}",
+      "visible": "Visible",
+      "hidden": "Off-screen",
+      "display": "display {id}",
+      "no_draft": "No draft",
+      "draft_count": "{count} isolated draft(s)",
+      "new": "New window",
+      "recheck": "Recheck layout",
+      "refresh": "Refresh"
+    },
     "title": "設定",
     "cancel": "取消",
     "save": "儲存",

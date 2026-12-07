@@ -1,8 +1,7 @@
 import path from 'path'
 import { app, ipcMain, shell, IpcMainInvokeEvent, BrowserWindow, Menu, clipboard, ClipboardItem } from 'electron'
 import serve from 'electron-serve'
-import { createWindow } from './helpers'
-import { menu } from './menu'
+import { WindowManager } from './window-manager'
 import SystemFonts from 'system-font-families'
 
 const isProd = process.env.NODE_ENV === 'production'
@@ -15,31 +14,10 @@ if (isProd) {
 
 let main: BrowserWindow = null
 
-;(async () => {
-  await app.whenReady()
+const rendererUrl = () => (isProd ? 'app://./' : `http://localhost:${process.argv[2]}/`)
+const windowManager = new WindowManager({ rendererUrl })
 
-  Menu.setApplicationMenu(menu)
-
-  const mainWindow = createWindow('main', {
-    width: 1000,
-    height: 600,
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      webSecurity: false,
-      preload: path.join(__dirname, 'preload.js')
-    }
-  })
-  main = mainWindow
-
-  if (isProd) {
-    await mainWindow.loadURL('app://./')
-  } else {
-    const port = process.argv[2]
-    await mainWindow.loadURL(`http://localhost:${port}/`)
-    mainWindow.webContents.openDevTools()
-  }
-
+const attachContextMenu = (mainWindow: BrowserWindow) => {
   mainWindow.webContents.on('context-menu', (_event, properties) => {
     const { editFlags } = properties
     const hasText = properties.selectionText.length > 0
@@ -114,6 +92,27 @@ let main: BrowserWindow = null
     ])
     contextMenu.popup({ window: mainWindow })
   })
+}
+
+;(async () => {
+  await app.whenReady()
+
+  windowManager.init()
+  const mainPersistent = windowManager.createMainWindow()
+  const mainWindow = mainPersistent.window
+  main = mainWindow
+
+  attachContextMenu(mainWindow)
+
+  if (isProd) {
+    await mainWindow.loadURL('app://./')
+  } else {
+    const port = process.argv[2]
+    await mainWindow.loadURL(`http://localhost:${port}/`)
+    mainWindow.webContents.openDevTools()
+  }
+
+  windowManager.restoreAdditionalWindows()
 })()
 
 app.on('window-all-closed', () => {

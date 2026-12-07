@@ -7,6 +7,9 @@ const handler = {
   send(channel: string, value: unknown) {
     return ipcRenderer.send(channel, value)
   },
+  getWindowId() {
+    return ipcRenderer.sendSync('window:get-identity')
+  },
   on(channel: string, callback: (...args: unknown[]) => void) {
     const subscription = (_event: IpcRendererEvent, ...args: unknown[]) => callback(...args)
     ipcRenderer.on(channel, subscription)
